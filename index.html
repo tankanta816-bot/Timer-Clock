@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#08090b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Timer" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <title>Timer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #08090b;
+      --panel: #17181c;
+      --panel-2: #202126;
+      --line: rgba(255,255,255,.09);
+      --text: #f5f5f7;
+      --muted: #85868d;
+      --accent: #ff9f0a;
+      --orange: var(--accent);
+      --accent-soft: #302719;
+      --accent-soft-active: #40321d;
+      --accent-border: rgba(255,159,10,.38);
+      --accent-glow: rgba(255,159,10,.32);
+      --accent-primary-text: #111111;
+      --accent-muted-text: #f5f5f7;
+      --green: #30d158;
+      --red: #ff453a;
+      --ring: rgba(255,255,255,.10);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); }
+    body {
+      min-height: 100svh;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      justify-content: center;
+      padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    }
+    button, input { font: inherit; }
+    button { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+    button { -webkit-tap-highlight-color: transparent; }
+    .app { width: min(100%, 520px); display: flex; flex-direction: column; min-height: calc(100svh - 44px); }
+    .topbar { display: flex; align-items: center; justify-content: space-between; padding: 7px 3px 20px; }
+    .eyebrow { color: var(--muted); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
+    h1 { margin: 3px 0 0; font-size: 28px; font-weight: 700; letter-spacing: -.035em; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent-glow); }
+    .mode-switch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: #202126; border: 1px solid rgba(255,255,255,.04); border-radius: 15px; }
+    .mode-btn { min-height: 44px; border: 0; border-radius: 11px; color: #9a9ba2; background: transparent; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .18s, color .18s, box-shadow .18s; }
+    .mode-btn[aria-pressed="true"] { color: #fff; background: #3a3b40; box-shadow: 0 1px 2px rgba(0,0,0,.28); }
+    #app.custom-text-on .mode-btn[aria-pressed="true"] { color: var(--accent-primary-text) !important; background: var(--accent); box-shadow: 0 4px 16px var(--accent-glow); }
+    .clock-area { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; padding: 26px 0 20px; }
+    .dial {
+      --progress: 0deg;
+      position: relative;
+      width: min(74vw, 330px);
+      aspect-ratio: 1;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: conic-gradient(from -90deg, var(--accent) 0deg var(--progress), var(--ring) var(--progress) 360deg);
+      box-shadow: 0 0 42px var(--accent-glow), inset 0 0 20px rgba(0,0,0,.45);
+      transition: background .08s linear;
+    }
+    .dial::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: radial-gradient(circle at 50% 36%, #1c1d21, #101115 72%); border: 1px solid rgba(255,255,255,.045); }
+    .dial-inner { position: relative; z-index: 1; width: 100%; text-align: center; padding: 0 12px; }
+    .mode-caption { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .12em; margin-bottom: 12px; }
+    .time-display { display: flex; align-items: baseline; justify-content: center; gap: 1px; white-space: nowrap; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; letter-spacing: -.065em; }
+    .time-main { font-size: clamp(42px, 11vw, 63px); font-weight: 300; line-height: 1; }
+    .time-fraction { font-size: clamp(20px, 5vw, 27px); font-weight: 300; color: #aaaab0; letter-spacing: -.04em; }
+    .time-label { color: #777980; font-size: 10px; margin-top: 13px; letter-spacing: .2em; }
+    .control-row { display: flex; width: min(100%, 330px); justify-content: space-between; align-items: center; margin-top: 31px; }
+    .round-btn { width: 76px; height: 76px; border-radius: 50%; border: 1px solid rgba(255,255,255,.08); display: grid; place-items: center; cursor: pointer; font-size: 15px; font-weight: 600; transition: transform .12s, filter .12s, opacity .12s; }
+    .round-btn:active { transform: scale(.95); filter: brightness(1.15); }
+    .round-btn:disabled { opacity: .35; cursor: default; transform: none; }
+    .round-btn.secondary { color: var(--text); background: #28292e; box-shadow: inset 0 1px 0 rgba(255,255,255,.04); }
+    #app.custom-text-on .round-btn.secondary { background: var(--accent-soft); border-color: var(--accent-border); box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
+    .round-btn.primary { color: #111; background: var(--accent); border-color: transparent; box-shadow: 0 5px 22px var(--accent-glow); }
+    #app.custom-text-on .round-btn.primary { color: var(--accent-primary-text) !important; background: var(--accent); border-color: transparent; box-shadow: 0 5px 22px var(--accent-glow); }
+    .round-btn.primary.pause { color: #111; background: #ffd60a; }
+    #app.custom-text-on .round-btn.primary.pause { color: var(--accent-primary-text) !important; background: var(--accent-soft-active); }
+    .round-btn .btn-icon { font-size: 22px; line-height: 1; margin-bottom: 2px; }
+    .round-btn .btn-label { font-size: 12px; }
+    .round-content { display: flex; flex-direction: column; align-items: center; }
+    .settings { width: 100%; margin-top: 8px; padding: 19px 18px 17px; border: 1px solid var(--line); border-radius: 20px; background: linear-gradient(145deg, rgba(255,255,255,.045), rgba(255,255,255,.018)); }
+    .settings-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .settings-title { font-size: 14px; font-weight: 650; }
+    .settings-hint { color: var(--muted); font-size: 11px; }
+    .time-inputs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .time-field { min-width: 0; position: relative; }
+    .time-field input { display: block; width: 100%; height: 58px; border: 1px solid rgba(255,255,255,.08); border-radius: 13px; outline: none; background: #111216; color: #f7f7f8; text-align: center; font-size: 27px; font-weight: 500; font-variant-numeric: tabular-nums; padding: 0 6px; appearance: textfield; }
+    .time-field input::-webkit-inner-spin-button, .time-field input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+    .time-field input:focus { border-color: rgba(255,159,10,.75); box-shadow: 0 0 0 3px rgba(255,159,10,.12); }
+    #app.custom-text-on .time-field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+    .time-field input:disabled { opacity: .55; }
+    .time-field label { display: block; margin-top: 7px; text-align: center; color: var(--muted); font-size: 11px; }
+    .presets { display: flex; gap: 8px; margin-top: 13px; }
+    .preset { flex: 1; min-height: 34px; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.045); color: #bfc0c6; font-size: 12px; cursor: pointer; }
+    #app.custom-text-on .preset { background: var(--accent-soft); border-color: var(--accent-border); }
+    .preset:active { background: rgba(255,159,10,.16); color: #fff; }
+    #app.custom-text-on .preset:active { background: var(--accent-soft-active); border-color: var(--accent); }
+    .minute-adjust { display: grid; grid-template-columns: 1fr auto 1fr; gap: 9px; align-items: center; margin-top: 10px; }
+    .minute-adjust .preset { min-height: 40px; color: #f5f5f7; font-size: 13px; font-weight: 650; }
+    .minute-adjust .preset:disabled { opacity: .38; cursor: default; }
+    .adjust-hint { color: var(--muted); font-size: 10px; white-space: nowrap; }
+    .appearance-settings { margin-top: 14px; }
+    .color-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .color-label { color: #d5d5d9; font-size: 13px; }
+    .color-control { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .color-control input[type="color"] { width: 42px; height: 36px; padding: 3px; border: 1px solid rgba(255,255,255,.15); border-radius: 10px; background: #111216; cursor: pointer; }
+    .color-value { color: #aaaab0; font-size: 11px; font-variant-numeric: tabular-nums; min-width: 62px; }
+    .reset-color { border: 1px solid rgba(255,255,255,.1); border-radius: 9px; background: rgba(255,255,255,.05); color: #c5c6cc; min-height: 34px; padding: 0 10px; font-size: 11px; cursor: pointer; }
+    .laps { margin-top: 23px; border-top: 1px solid var(--line); padding-top: 16px; min-height: 85px; }
+    .laps-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; }
+    .laps-title { color: #d5d5d9; font-size: 14px; font-weight: 650; }
+    .lap-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .lap-columns, .lap-row { display: grid; grid-template-columns: .78fr 1fr 1fr; gap: 8px; align-items: center; }
+    .lap-columns { padding: 8px 3px; color: #6f7077; font-size: 10px; letter-spacing: .06em; }
+    .lap-row { padding: 12px 3px; border-top: 1px solid rgba(255,255,255,.055); font-size: 13px; font-variant-numeric: tabular-nums; }
+    .lap-row .lap-name { color: #aaaab0; }
+    .lap-row .lap-split, .lap-row .lap-total { text-align: right; }
+    .lap-row.best .lap-split { color: var(--green); }
+    .lap-row.worst .lap-split { color: var(--red); }
+    .empty { padding: 18px 4px 10px; text-align: center; color: #686970; font-size: 12px; }
+    .footer-note { margin-top: auto; padding-top: 20px; text-align: center; color: #55565d; font-size: 10px; letter-spacing: .04em; }
+    .notice { min-height: 20px; margin-top: 12px; color: var(--orange); text-align: center; font-size: 12px; }
+    #app.custom-text-on .notice { color: var(--accent) !important; }
+    /* The custom color is deliberately applied to every text element inside the timer. */
+    #app.custom-text-on,
+    #app.custom-text-on * { color: var(--custom-text) !important; }
+    /* Interactive controls use an automatically generated companion palette. */
+    #app.custom-text-on button,
+    #app.custom-text-on button * { color: var(--accent-muted-text) !important; }
+    #app.custom-text-on .round-btn.primary,
+    #app.custom-text-on .round-btn.primary *,
+    #app.custom-text-on .mode-btn[aria-pressed="true"],
+    #app.custom-text-on .mode-btn[aria-pressed="true"] * { color: var(--accent-primary-text) !important; }
+    #app.custom-text-on .reset-color { background: var(--accent-soft); border-color: var(--accent-border); }
+    .finished .dial { animation: glow 1.1s ease-in-out infinite alternate; }
+    @keyframes glow { from { box-shadow: 0 0 22px var(--accent-glow); } to { box-shadow: 0 0 46px var(--accent-glow); } }
+
+    .mode-switch { grid-template-columns: repeat(3, 1fr); }
+    .clock-tools[hidden], .timer-only[hidden] { display:none !important; }
+    .clock-tools { width:100%; margin-top:12px; }
+    .clock-view { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:22px 0; min-height:310px; }
+    .clock-digital { font-size:clamp(42px,12vw,68px); font-weight:300; font-variant-numeric:tabular-nums; letter-spacing:-.045em; text-align:center; }
+    .clock-date { color:var(--muted); font-size:12px; text-align:center; }
+    .analog-clock { width:min(72vw,300px); aspect-ratio:1; display:block; }
+    .analog-clock .face { fill:#101115; stroke:var(--accent); stroke-opacity:.55; stroke-width:2; }
+    .analog-clock .tick { stroke:var(--muted); stroke-opacity:.82; stroke-width:1.7; stroke-linecap:round; }
+    .analog-clock .tick.major { stroke:var(--custom-text,var(--text)); stroke-opacity:.95; stroke-width:3.2; }
+    .analog-clock .number { fill:var(--custom-text,var(--text)); font-size:17px; font-weight:650; text-anchor:middle; dominant-baseline:middle; }
+    .analog-clock .hand { stroke-linecap:round; }
+    .analog-clock .hour { stroke:var(--custom-text,var(--text)); stroke-width:6; }
+    .analog-clock .minute { stroke:var(--accent); stroke-width:4; }
+    .analog-clock .second { stroke:#ff6259; stroke-width:2; }
+    .analog-clock .center { fill:var(--accent); }
+    .clock-format { display:flex; gap:8px; width:100%; }
+    .clock-format .preset { min-height:40px; }
+    .clock-format .preset.active { background:var(--accent); color:var(--accent-primary-text); border-color:transparent; }
+    .clock-fullscreen { position:fixed !important; inset:0; z-index:1000; width:100% !important; height:100dvh; overflow:auto; background:var(--bg); padding:20px !important; display:flex; align-items:center; justify-content:center; }
+    .clock-fullscreen .app { min-height:0; width:min(100%,800px); }
+    .clock-fullscreen .topbar, .clock-fullscreen .mode-switch, .clock-fullscreen .clock-tools .settings, .clock-fullscreen .clock-format, .clock-fullscreen .settings, .clock-fullscreen .laps, .clock-fullscreen .footer-note { display:none !important; }
+    .clock-fullscreen .clock-tools { display:block !important; }
+    .clock-fullscreen .clock-view { min-height:90dvh; }
+    .clock-fullscreen .clock-view { min-height:90dvh; }
+    .clock-fullscreen .clock-digital { font-size:clamp(64px,18vw,180px); }
+    .clock-fullscreen .analog-clock { width:min(82vmin,600px); }
+    .clock-exit { display:none; position:fixed; top:max(12px,env(safe-area-inset-top)); right:12px; z-index:1002; width:42px; height:42px; border:1px solid var(--line); border-radius:50%; background:#24252b; color:#fff; font-size:24px; }
+    .clock-fullscreen .clock-exit { display:block; }
+
+    @media (max-width: 600px) {
+      #clockView[style*="flex-direction: row"] { flex-direction: column !important; }
+    }
+    @media (min-width: 600px) {
+      body { padding-top: 30px; padding-bottom: 30px; }
+      .app { min-height: calc(100svh - 60px); }
+      .clock-area { padding-top: 34px; }
+      .dial { width: 310px; }
+    }
+    @media (max-height: 720px) and (max-width: 599px) {
+      body { padding-top: max(10px, env(safe-area-inset-top)); }
+      .topbar { padding-bottom: 12px; }
+      .clock-area { padding: 12px 0 8px; }
+      .dial { width: min(62vw, 260px); }
+      .control-row { margin-top: 20px; }
+      .round-btn { width: 65px; height: 65px; }
+      .settings { margin-top: 3px; padding: 13px 14px; }
+      .appearance-settings { margin-top: 10px; }
+      .laps { margin-top: 15px; }
+      .footer-note { padding-top: 12px; }
+    }
+    @media (max-width: 380px) {
+      .color-row { align-items: flex-start; flex-direction: column; gap: 8px; }
+      .color-control { width: 100%; justify-content: flex-end; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <main class="app" id="app">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">CLOCK · TOOLS</div>
+        <h1>タイマー</h1>
+      </div>
+      <span class="status-dot" aria-hidden="true"></span>
+    </header>
+
+    <nav class="mode-switch" aria-label="計測モード">
+      <button class="mode-btn" id="upMode" type="button" aria-pressed="true">カウントアップ</button>
+      <button class="mode-btn" id="downMode" type="button" aria-pressed="false">カウントダウン</button>
+      <button class="mode-btn" id="clockMode" type="button" aria-pressed="false">時計</button>
+    </nav>
+
+    <section class="clock-area timer-only" id="timerArea" aria-label="タイマー表示">
+      <div class="dial" id="dial">
+        <div class="dial-inner">
+          <div class="mode-caption" id="modeCaption">STOPWATCH</div>
+          <div class="time-display" aria-live="off">
+            <span class="time-main" id="mainTime">00:00:00</span><span class="time-fraction" id="fraction">.00</span>
+          </div>
+          <div class="time-label" id="timeLabel">HOURS&nbsp;&nbsp; MINUTES&nbsp;&nbsp; SECONDS</div>
+        </div>
+      </div>
+
+      <div class="control-row">
+        <button class="round-btn secondary" id="lapBtn" type="button" disabled aria-label="ラップを記録">
+          <span class="round-content"><span class="btn-icon">⚑</span><span class="btn-label">ラップ</span></span>
+        </button>
+        <button class="round-btn primary" id="startBtn" type="button" aria-label="スタート">
+          <span class="round-content"><span class="btn-icon" id="startIcon">▶</span><span class="btn-label" id="startLabel">開始</span></span>
+        </button>
+        <button class="round-btn secondary" id="resetBtn" type="button" disabled aria-label="リセット">
+          <span class="round-content"><span class="btn-icon">↺</span><span class="btn-label">リセット</span></span>
+        </button>
+      </div>
+      <div class="notice" id="notice" role="status" aria-live="polite"></div>
+    </section>
+
+
+    <button class="clock-exit" id="clockExit" type="button" aria-label="全画面を終了">×</button>
+    <section class="clock-tools" id="clockTools" hidden aria-label="時計設定">
+      <div class="clock-format" aria-label="時計表示形式">
+        <button class="preset active" type="button" data-clock-view="digital">デジタル</button>
+        <button class="preset" type="button" data-clock-view="analog">アナログ</button>
+        <button class="preset" type="button" data-clock-view="both">両方</button>
+      </div>
+      <div class="clock-view" id="clockView">
+        <div class="clock-digital" id="clockDigital">12:00:00</div>
+        <svg class="analog-clock" id="analogClock" viewBox="0 0 300 300" role="img" aria-label="アナログ時計" hidden>
+          <circle class="face" cx="150" cy="150" r="143"/>
+          <g id="clockTicks"></g><g id="clockNumbers"></g>
+          <line id="clockHour" class="hand hour" x1="150" y1="150" x2="150" y2="90"/>
+          <line id="clockMinute" class="hand minute" x1="150" y1="150" x2="150" y2="55"/>
+          <line id="clockSecond" class="hand second" x1="150" y1="150" x2="150" y2="28"/>
+          <circle class="center" cx="150" cy="150" r="5"/>
+        </svg>
+        <div class="clock-date" id="clockDate">設定した時刻を表示中</div>
+      </div>
+      <section class="settings" aria-label="時計の開始時刻">
+        <div class="settings-head"><div class="settings-title">開始する時刻</div><div class="settings-hint">24時間表示</div></div>
+        <div class="time-inputs">
+          <div class="time-field"><input id="clockHourInput" type="number" inputmode="numeric" min="0" max="23" value="12"><label for="clockHourInput">時</label></div>
+          <div class="time-field"><input id="clockMinuteInput" type="number" inputmode="numeric" min="0" max="59" value="0"><label for="clockMinuteInput">分</label></div>
+          <div class="time-field"><input id="clockSecondInput" type="number" inputmode="numeric" min="0" max="59" value="0"><label for="clockSecondInput">秒</label></div>
+        </div>
+        <div class="presets">
+          <button class="preset" type="button" id="clockStart">この時刻からスタート</button>
+          <button class="preset" type="button" id="clockNow">現在時刻をセット</button>
+        </div>
+        <div class="presets">
+          <button class="preset" type="button" id="clockPause">一時停止</button>
+          <button class="preset" type="button" id="clockResume" disabled>再開</button>
+          <button class="preset" type="button" id="clockReset">リセット</button>
+        </div>
+        <div class="presets"><button class="preset" type="button" id="clockFullscreen">全画面表示</button></div>
+        <div class="notice" id="clockNotice" role="status"></div>
+      </section>
+    </section>
+
+    <section class="settings timer-only" id="countdownSettings" hidden aria-label="カウントダウン時間の設定">
+      <div class="settings-head">
+        <div class="settings-title">時間を設定</div>
+        <div class="settings-hint">最大 99時間 59分 59秒</div>
+      </div>
+      <div class="time-inputs">
+        <div class="time-field"><input id="hoursInput" type="number" inputmode="numeric" min="0" max="99" value="0" aria-label="時間" /><label for="hoursInput">時間</label></div>
+        <div class="time-field"><input id="minutesInput" type="number" inputmode="numeric" min="0" max="59" value="1" aria-label="分" /><label for="minutesInput">分</label></div>
+        <div class="time-field"><input id="secondsInput" type="number" inputmode="numeric" min="0" max="59" value="0" aria-label="秒" /><label for="secondsInput">秒</label></div>
+      </div>
+      <div class="presets" aria-label="時間プリセット">
+        <button class="preset" type="button" data-seconds="60">1分</button>
+        <button class="preset" type="button" data-seconds="300">5分</button>
+        <button class="preset" type="button" data-seconds="600">10分</button>
+        <button class="preset" type="button" data-seconds="1500">25分</button>
+      </div>
+      <div class="minute-adjust" aria-label="1分単位で時間を調整">
+        <button class="preset" id="minusMinute" type="button" aria-label="1分減らす">− 1分</button>
+        <span class="adjust-hint">1分ずつ調整</span>
+        <button class="preset" id="plusMinute" type="button" aria-label="1分増やす">＋ 1分</button>
+      </div>
+    </section>
+
+    <section class="settings appearance-settings" aria-label="文字色のカスタマイズ">
+      <div class="settings-head">
+        <div class="settings-title">表示カスタマイズ</div>
+        <div class="settings-hint">文字色に合わせてボタン色も自動調整</div>
+      </div>
+      <div class="color-row">
+        <label class="color-label" for="textColorInput">文字色（全体）</label>
+        <div class="color-control">
+          <input id="textColorInput" type="color" value="#f5f5f7" aria-label="文字色を選択" />
+          <code class="color-value" id="textColorValue">#F5F5F7</code>
+          <button class="reset-color" id="resetTextColor" type="button">初期設定</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="laps timer-only" id="lapsSection" aria-label="ラップ記録">
+      <div class="laps-head">
+        <div class="laps-title">ラップ</div>
+        <div class="lap-count" id="lapCount">記録なし</div>
+      </div>
+      <div id="lapContent">
+        <div class="empty">計測を開始して「ラップ」を押すと、ここに記録されます。</div>
+      </div>
+    </section>
+
+    <footer class="footer-note">画面を閉じずに使用してください · TIMER</footer>
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+      const $ = (id) => document.getElementById(id);
+      const app = $('app');
+      const upMode = $('upMode');
+      const downMode = $('downMode');
+      const clockMode = $('clockMode');
+      const timerArea = $('timerArea');
+      const clockTools = $('clockTools');
+      const clockDigital = $('clockDigital');
+      const analogClock = $('analogClock');
+      const clockDate = $('clockDate');
+      const clockNotice = $('clockNotice');
+      let activeAppMode = 'timer';
+      let clockViewMode = 'digital';
+      let clockBaseMs = 12 * 3600000;
+      let clockStartedAt = 0;
+      let clockElapsedBeforeStart = 0;
+      let clockRunning = false;
+      let clockFrame = 0;
+      const mainTime = $('mainTime');
+      const fraction = $('fraction');
+      const dial = $('dial');
+      const modeCaption = $('modeCaption');
+      const timeLabel = $('timeLabel');
+      const lapBtn = $('lapBtn');
+      const startBtn = $('startBtn');
+      const startIcon = $('startIcon');
+      const startLabel = $('startLabel');
+      const resetBtn = $('resetBtn');
+      const countdownSettings = $('countdownSettings');
+      const hoursInput = $('hoursInput');
+      const minutesInput = $('minutesInput');
+      const secondsInput = $('secondsInput');
+      const minusMinuteBtn = $('minusMinute');
+      const plusMinuteBtn = $('plusMinute');
+      const textColorInput = $('textColorInput');
+      const textColorValue = $('textColorValue');
+      const resetTextColorBtn = $('resetTextColor');
+      const lapContent = $('lapContent');
+      const lapCount = $('lapCount');
+      const notice = $('notice');
+
+      let mode = 'up';
+      let running = false;
+      let finished = false;
+      let elapsedBeforeStart = 0;
+      let startedAt = 0;
+      let durationMs = 60000;
+      let lastLapTotal = 0;
+      let laps = [];
+      let rafId = 0;
+      let audioContext = null;
+
+      const DEFAULT_TEXT_COLOR = '#f5f5f7';
+      const MAX_COUNTDOWN_SECONDS = 99 * 3600 + 59 * 60 + 59;
+      const TEXT_COLOR_STORAGE_KEY = 'iphone-style-timer-text-color';
+      const pad = (n, digits = 2) => String(n).padStart(digits, '0');
+      const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+      const getElapsed = () => elapsedBeforeStart + (running ? performance.now() - startedAt : 0);
+      const getDurationFromInputs = () => {
+        const h = clamp(Number.parseInt(hoursInput.value, 10) || 0, 0, 99);
+        const m = clamp(Number.parseInt(minutesInput.value, 10) || 0, 0, 59);
+        const s = clamp(Number.parseInt(secondsInput.value, 10) || 0, 0, 59);
+        hoursInput.value = h;
+        minutesInput.value = m;
+        secondsInput.value = s;
+        return ((h * 3600) + (m * 60) + s) * 1000;
+      };
+      const getShownMs = () => mode === 'down' ? Math.max(0, durationMs - getElapsed()) : getElapsed();
+
+      function formatTime(ms, withFraction = true) {
+        const centiseconds = Math.floor(Math.max(0, ms) / 10);
+        const cs = centiseconds % 100;
+        const totalSeconds = Math.floor(centiseconds / 100);
+        const seconds = totalSeconds % 60;
+        const minutes = Math.floor(totalSeconds / 60) % 60;
+        const hours = Math.floor(totalSeconds / 3600);
+        return { main: `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`, fraction: withFraction ? `.${pad(cs)}` : '' };
+      }
+
+      function renderTime() {
+        const shown = getShownMs();
+        const formatted = formatTime(shown);
+        mainTime.textContent = formatted.main;
+        fraction.textContent = formatted.fraction;
+        if (mode === 'down') {
+          const progress = durationMs > 0 ? clamp((shown / durationMs) * 360, 0, 360) : 0;
+          dial.style.setProperty('--progress', `${progress}deg`);
+        } else {
+          // Count-up uses a subtle moving ring, one full turn per minute.
+          const progress = (shown % 60000) / 60000 * 360;
+          dial.style.setProperty('--progress', `${progress}deg`);
+        }
+      }
+
+      function setRunningUI() {
+        startIcon.textContent = running ? 'Ⅱ' : '▶';
+        startLabel.textContent = running ? '停止' : (finished ? '再開' : (elapsedBeforeStart > 0 ? '再開' : '開始'));
+        startBtn.classList.toggle('pause', running);
+        startBtn.setAttribute('aria-label', running ? '一時停止' : '開始');
+        lapBtn.disabled = !running;
+        resetBtn.disabled = running || (elapsedBeforeStart === 0 && laps.length === 0 && !finished);
+        [hoursInput, minutesInput, secondsInput].forEach((input) => input.disabled = running);
+        document.querySelectorAll('.preset').forEach((button) => button.disabled = running);
+        minusMinuteBtn.disabled = running || mode !== 'down';
+        plusMinuteBtn.disabled = running || mode !== 'down' || durationMs >= MAX_COUNTDOWN_SECONDS * 1000;
+      }
+
+      function setCountdownSeconds(totalSeconds) {
+        const safeSeconds = clamp(Math.round(totalSeconds), 0, MAX_COUNTDOWN_SECONDS);
+        durationMs = safeSeconds * 1000;
+        hoursInput.value = Math.floor(safeSeconds / 3600);
+        minutesInput.value = Math.floor(safeSeconds / 60) % 60;
+        secondsInput.value = safeSeconds % 60;
+
+        if (elapsedBeforeStart > durationMs) elapsedBeforeStart = durationMs;
+        finished = durationMs > 0 && elapsedBeforeStart >= durationMs;
+        app.classList.toggle('finished', finished);
+        notice.textContent = finished ? '残り時間が0になりました' : '';
+        renderTime();
+        setRunningUI();
+      }
+
+      function adjustCountdownMinutes(delta) {
+        if (mode !== 'down' || running) return;
+        const currentSeconds = Math.floor(durationMs / 1000);
+        setCountdownSeconds(currentSeconds + delta * 60);
+      }
+
+      function hexToRgb(hex) {
+        const value = hex.replace('#', '');
+        return { r: parseInt(value.slice(0, 2), 16), g: parseInt(value.slice(2, 4), 16), b: parseInt(value.slice(4, 6), 16) };
+      }
+
+      function rgbToHsl({ r, g, b }) {
+        r /= 255; g /= 255; b /= 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        const delta = max - min;
+        let h = 0, s = 0;
+        const l = (max + min) / 2;
+        if (delta !== 0) {
+          s = delta / (1 - Math.abs(2 * l - 1));
+          switch (max) {
+            case r: h = ((g - b) / delta) % 6; break;
+            case g: h = (b - r) / delta + 2; break;
+            default: h = (r - g) / delta + 4; break;
+          }
+          h *= 60;
+          if (h < 0) h += 360;
+        }
+        return { h, s, l };
+      }
+
+      function hslToHex(h, s, l) {
+        const c = (1 - Math.abs(2 * l - 1)) * s;
+        const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+        const m = l - c / 2;
+        let rgb;
+        if (h < 60) rgb = [c, x, 0];
+        else if (h < 120) rgb = [x, c, 0];
+        else if (h < 180) rgb = [0, c, x];
+        else if (h < 240) rgb = [0, x, c];
+        else if (h < 300) rgb = [x, 0, c];
+        else rgb = [c, 0, x];
+        return '#' + rgb.map(v => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('');
+      }
+
+      function relativeLuminance({ r, g, b }) {
+        const channel = v => {
+          v /= 255;
+          return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+      }
+
+      function contrastRatio(a, b) {
+        const la = relativeLuminance(hexToRgb(a));
+        const lb = relativeLuminance(hexToRgb(b));
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+      }
+
+      function applyAdaptiveButtonPalette(textColor) {
+        const source = rgbToHsl(hexToRgb(textColor));
+        // Use an analogous hue for a coordinated palette. Grayscale text has no useful hue,
+        // so it falls back to the original warm orange accent.
+        const hue = source.s < 0.16 ? 30 : (source.h + 24) % 360;
+        const saturation = source.s < 0.16 ? 0.96 : clamp(0.58 + source.s * 0.24, 0.58, 0.82);
+        const accent = hslToHex(hue, saturation, 0.50);
+        const soft = hslToHex(hue, Math.min(0.58, saturation * 0.58), 0.18);
+        const softActive = hslToHex(hue, Math.min(0.66, saturation * 0.68), 0.26);
+        const rgb = hexToRgb(accent);
+        const rgba = (alpha) => `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
+        const darkText = '#101114';
+        const lightText = '#ffffff';
+        const primaryText = contrastRatio(accent, darkText) >= contrastRatio(accent, lightText) ? darkText : lightText;
+        app.style.setProperty('--accent', accent);
+        app.style.setProperty('--accent-soft', soft);
+        app.style.setProperty('--accent-soft-active', softActive);
+        app.style.setProperty('--accent-border', rgba(.48));
+        app.style.setProperty('--accent-glow', rgba(.30));
+        app.style.setProperty('--accent-primary-text', primaryText);
+        app.style.setProperty('--accent-muted-text', '#f5f5f7');
+      }
+
+      function applyTextColor(color, persist = true) {
+        if (!/^#[0-9a-f]{6}$/i.test(color)) return;
+        const normalized = color.toLowerCase();
+        app.style.setProperty('--custom-text', normalized);
+        applyAdaptiveButtonPalette(normalized);
+        app.classList.toggle('custom-text-on', normalized !== DEFAULT_TEXT_COLOR);
+        textColorInput.value = normalized;
+        textColorValue.textContent = normalized.toUpperCase();
+        if (persist) {
+          try { localStorage.setItem(TEXT_COLOR_STORAGE_KEY, normalized); } catch (_) { /* Storage may be blocked. */ }
+        }
+      }
+
+      function update() {
+        if (!running) return;
+        const elapsed = getElapsed();
+        if (mode === 'down' && elapsed >= durationMs) {
+          elapsedBeforeStart = durationMs;
+          running = false;
+          finished = true;
+          app.classList.add('finished');
+          notice.textContent = '時間になりました';
+          setRunningUI();
+          renderTime();
+          playFinishSound();
+          return;
+        }
+        renderTime();
+        rafId = window.setTimeout(update, 25);
+      }
+
+      function start() {
+        if (running) {
+          elapsedBeforeStart = getElapsed();
+          running = false;
+          window.clearTimeout(rafId);
+          setRunningUI();
+          renderTime();
+          return;
+        }
+        if (mode === 'down') {
+          if (elapsedBeforeStart === 0 && !finished) durationMs = getDurationFromInputs();
+          if (durationMs <= 0) {
+            notice.textContent = '1秒以上の時間を設定してください';
+            return;
+          }
+          if (finished || elapsedBeforeStart >= durationMs) {
+            elapsedBeforeStart = 0;
+            finished = false;
+            laps = [];
+            lastLapTotal = 0;
+            renderLaps();
+            app.classList.remove('finished');
+          }
+        }
+        notice.textContent = '';
+        app.classList.remove('finished');
+        finished = false;
+        running = true;
+        startedAt = performance.now();
+        setRunningUI();
+        resumeAudio();
+        update();
+      }
+
+      function reset() {
+        running = false;
+        finished = false;
+        window.clearTimeout(rafId);
+        elapsedBeforeStart = 0;
+        startedAt = 0;
+        lastLapTotal = 0;
+        laps = [];
+        app.classList.remove('finished');
+        notice.textContent = '';
+        if (mode === 'down') durationMs = getDurationFromInputs();
+        renderTime();
+        renderLaps();
+        setRunningUI();
+      }
+
+      function addLap() {
+        if (!running) return;
+        const total = getElapsed();
+        const split = total - lastLapTotal;
+        laps.unshift({ number: laps.length + 1, split, total });
+        lastLapTotal = total;
+        renderLaps();
+      }
+
+      function renderLaps() {
+        lapCount.textContent = laps.length ? `${laps.length}件` : '記録なし';
+        if (!laps.length) {
+          lapContent.innerHTML = '<div class="empty">計測を開始して「ラップ」を押すと、ここに記録されます。</div>';
+          return;
+        }
+        const allSplits = laps.map((lap) => lap.split);
+        const fastest = Math.min(...allSplits);
+        const slowest = Math.max(...allSplits);
+        const rows = laps.map((lap) => {
+          let quality = '';
+          if (laps.length > 1 && lap.split === fastest && fastest !== slowest) quality = ' best';
+          else if (laps.length > 1 && lap.split === slowest && fastest !== slowest) quality = ' worst';
+          const split = formatTime(lap.split);
+          const total = formatTime(lap.total);
+          return `<div class="lap-row${quality}"><span class="lap-name">ラップ ${pad(lap.number, 2)}</span><span class="lap-split">${split.main}${split.fraction}</span><span class="lap-total">${total.main}${total.fraction}</span></div>`;
+        }).join('');
+        lapContent.innerHTML = '<div class="lap-columns"><span>記録</span><span style="text-align:right">区間タイム</span><span style="text-align:right">合計タイム</span></div>' + rows;
+      }
+
+      function changeMode(nextMode) {
+        if (nextMode === 'clock') {
+          if (running) { notice.textContent = 'モードを変更するには、いったん停止してください'; return; }
+          activeAppMode = 'clock';
+          timerArea.hidden = true;
+          countdownSettings.hidden = true;
+          $('appearance-settings');
+          document.querySelectorAll('.timer-only').forEach(el => el.hidden = true);
+          clockTools.hidden = false;
+          [upMode, downMode, clockMode].forEach((b, i) => b.setAttribute('aria-pressed', String(i === 2)));
+          [upMode, downMode, clockMode].forEach(b => b.classList.toggle('mode-btn', true));
+          renderClockView();
+          return;
+        }
+        activeAppMode = 'timer';
+        document.querySelectorAll('.timer-only').forEach(el => el.hidden = false);
+        timerArea.hidden = false;
+        clockTools.hidden = true;
+        clockMode.setAttribute('aria-pressed', 'false');
+        if (running) {
+          notice.textContent = 'モードを変更するには、いったん停止してください';
+          return;
+        }
+        mode = nextMode;
+        reset();
+        upMode.setAttribute('aria-pressed', String(mode === 'up'));
+        downMode.setAttribute('aria-pressed', String(mode === 'down'));
+        clockMode.setAttribute('aria-pressed', 'false');
+        countdownSettings.hidden = mode !== 'down';
+        modeCaption.textContent = mode === 'up' ? 'STOPWATCH' : 'COUNTDOWN';
+        timeLabel.innerHTML = mode === 'up' ? 'HOURS&nbsp;&nbsp; MINUTES&nbsp;&nbsp; SECONDS' : 'TIME REMAINING';
+        lapBtn.disabled = true;
+        renderTime();
+      }
+
+
+      function buildAnalogClock() {
+        const ticks = $('clockTicks'), nums = $('clockNumbers');
+        for (let i=0;i<60;i++) {
+          const a=i*Math.PI/30, major=i%5===0, r1=major?126:133, r2=141;
+          const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+          line.setAttribute('x1',150+Math.sin(a)*r1); line.setAttribute('y1',150-Math.cos(a)*r1);
+          line.setAttribute('x2',150+Math.sin(a)*r2); line.setAttribute('y2',150-Math.cos(a)*r2);
+          line.setAttribute('class',major?'tick major':'tick'); ticks.appendChild(line);
+          if(major){const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+            t.setAttribute('x',150+Math.sin(a)*108);t.setAttribute('y',150-Math.cos(a)*108);
+            t.setAttribute('class','number');t.textContent=String(i===0?12:i/5);nums.appendChild(t);}
+        }
+      }
+      function clockElapsed(){return clockElapsedBeforeStart+(clockRunning?performance.now()-clockStartedAt:0);}
+      function setClockHand(id,deg,r){const a=deg*Math.PI/180,el=$(id);el.setAttribute('x2',150+Math.sin(a)*r);el.setAttribute('y2',150-Math.cos(a)*r);}
+      function renderClockView(){
+        const total=clockBaseMs+clockElapsed(), day=((total%86400000)+86400000)%86400000;
+        const h=Math.floor(day/3600000),m=Math.floor(day%3600000/60000),sec=Math.floor(day%60000/1000),ms=day%1000;
+        const pad2=n=>String(n).padStart(2,'0');
+        clockDigital.textContent=`${pad2(h)}:${pad2(m)}:${pad2(sec)}`;
+        clockDate.textContent=`${Math.floor(total/86400000)}日目`;
+        const sv=sec+ms/1000,mv=m+sv/60,hv=(h%12)+mv/60;
+        setClockHand('clockHour',hv*30,62);setClockHand('clockMinute',mv*6,91);setClockHand('clockSecond',sv*6,119);
+        if(clockRunning) clockFrame=requestAnimationFrame(renderClockView);
+      }
+      function setClockView(view){
+        clockViewMode=view;
+        clockDigital.hidden=!(view==='digital'||view==='both');
+        analogClock.hidden=!(view==='analog'||view==='both');
+        clockDigital.style.display=(view==='digital'||view==='both')?'block':'none';
+        analogClock.style.display=(view==='analog'||view==='both')?'block':'none';
+        document.querySelectorAll('[data-clock-view]').forEach(b=>b.classList.toggle('active',b.dataset.clockView===view));
+        $('clockView').style.flexDirection=view==='both'?'row':'column';
+        renderClockView();
+      }
+      function startCustomClock(){
+        const h=Number($('clockHourInput').value),m=Number($('clockMinuteInput').value),sec=Number($('clockSecondInput').value);
+        if(!Number.isInteger(h)||h<0||h>23||!Number.isInteger(m)||m<0||m>59||!Number.isInteger(sec)||sec<0||sec>59){clockNotice.textContent='時は0〜23、分と秒は0〜59で入力してください。';return;}
+        cancelAnimationFrame(clockFrame);clockBaseMs=(h*3600+m*60+sec)*1000;clockElapsedBeforeStart=0;clockStartedAt=performance.now();clockRunning=true;
+        $('clockPause').disabled=false;$('clockResume').disabled=true;clockNotice.textContent='時計が動いています。';renderClockView();
+      }
+      function pauseCustomClock(){if(!clockRunning)return;clockElapsedBeforeStart=clockElapsed();clockRunning=false;cancelAnimationFrame(clockFrame);renderClockView();$('clockPause').disabled=true;$('clockResume').disabled=false;clockNotice.textContent='一時停止中';}
+      function resumeCustomClock(){if(clockRunning)return;clockStartedAt=performance.now()-clockElapsedBeforeStart;clockRunning=true;$('clockPause').disabled=false;$('clockResume').disabled=true;clockNotice.textContent='時計が動いています。';renderClockView();}
+      function resetCustomClock(){cancelAnimationFrame(clockFrame);clockRunning=false;clockElapsedBeforeStart=0;clockBaseMs=12*3600000;$('clockHourInput').value=12;$('clockMinuteInput').value=0;$('clockSecondInput').value=0;$('clockPause').disabled=false;$('clockResume').disabled=true;clockNotice.textContent='リセットしました。';renderClockView();}
+      function setNowClock(){const n=new Date();$('clockHourInput').value=n.getHours();$('clockMinuteInput').value=n.getMinutes();$('clockSecondInput').value=n.getSeconds();clockNotice.textContent='現在時刻を入力欄にセットしました。';}
+      function toggleClockFullscreen(){document.body.classList.toggle('clock-fullscreen');$('clockFullscreen').textContent=document.body.classList.contains('clock-fullscreen')?'全画面表示中':'全画面表示';}
+
+      function playFinishSound() {
+        try {
+          if (!audioContext) return;
+          const now = audioContext.currentTime;
+          [0, .22, .44].forEach((offset) => {
+            const oscillator = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(880, now + offset);
+            gain.gain.setValueAtTime(.0001, now + offset);
+            gain.gain.exponentialRampToValueAtTime(.13, now + offset + .015);
+            gain.gain.exponentialRampToValueAtTime(.0001, now + offset + .16);
+            oscillator.connect(gain);
+            gain.connect(audioContext.destination);
+            oscillator.start(now + offset);
+            oscillator.stop(now + offset + .17);
+          });
+        } catch (_) { /* Sound is optional; visual completion notice remains. */ }
+      }
+
+      function resumeAudio() {
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass && !audioContext) audioContext = new AudioContextClass();
+          if (audioContext && audioContext.state === 'suspended') audioContext.resume();
+        } catch (_) { /* Audio may be unavailable in some browsers. */ }
+      }
+
+      upMode.addEventListener('click', () => changeMode('up'));
+      downMode.addEventListener('click', () => changeMode('down'));
+      clockMode.addEventListener('click', () => changeMode('clock'));
+      document.querySelectorAll('[data-clock-view]').forEach(b=>b.addEventListener('click',()=>setClockView(b.dataset.clockView)));
+      $('clockStart').addEventListener('click',startCustomClock);
+      $('clockPause').addEventListener('click',pauseCustomClock);
+      $('clockResume').addEventListener('click',resumeCustomClock);
+      $('clockReset').addEventListener('click',resetCustomClock);
+      $('clockNow').addEventListener('click',setNowClock);
+      $('clockFullscreen').addEventListener('click',toggleClockFullscreen);
+      $('clockExit').addEventListener('click',toggleClockFullscreen);
+      document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('clock-fullscreen'))toggleClockFullscreen();});
+      document.addEventListener('visibilitychange',()=>{if(clockRunning)renderClockView();});
+      startBtn.addEventListener('click', start);
+      lapBtn.addEventListener('click', addLap);
+      resetBtn.addEventListener('click', reset);
+      minusMinuteBtn.addEventListener('click', () => adjustCountdownMinutes(-1));
+      plusMinuteBtn.addEventListener('click', () => adjustCountdownMinutes(1));
+      textColorInput.addEventListener('input', () => applyTextColor(textColorInput.value));
+      resetTextColorBtn.addEventListener('click', () => {
+        applyTextColor(DEFAULT_TEXT_COLOR);
+        try { localStorage.removeItem(TEXT_COLOR_STORAGE_KEY); } catch (_) { /* Storage may be blocked. */ }
+      });
+      [hoursInput, minutesInput, secondsInput].forEach((input) => {
+        input.addEventListener('change', () => {
+          getDurationFromInputs();
+          durationMs = getDurationFromInputs();
+          elapsedBeforeStart = 0;
+          finished = false;
+          laps = [];
+          lastLapTotal = 0;
+          app.classList.remove('finished');
+          notice.textContent = '';
+          renderTime();
+          renderLaps();
+          setRunningUI();
+        });
+      });
+      // Only preset buttons carrying a seconds value should set a preset.
+      // The +/- 1 minute controls also use the .preset styling class, but must
+      // never enter this handler (their own listeners adjust the duration).
+      document.querySelectorAll('.preset[data-seconds]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const seconds = Number(button.dataset.seconds);
+          hoursInput.value = Math.floor(seconds / 3600);
+          minutesInput.value = Math.floor(seconds / 60) % 60;
+          secondsInput.value = seconds % 60;
+          durationMs = seconds * 1000;
+          elapsedBeforeStart = 0;
+          finished = false;
+          laps = [];
+          lastLapTotal = 0;
+          app.classList.remove('finished');
+          notice.textContent = '';
+          renderTime();
+          renderLaps();
+          setRunningUI();
+        });
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.target instanceof HTMLInputElement) return;
+        if (event.code === 'Space') { event.preventDefault(); start(); }
+        if (event.key.toLowerCase() === 'l') addLap();
+        if (event.key.toLowerCase() === 'r' && !running) reset();
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (running) {
+          // Repaint immediately when returning from the background; time is based on a monotonic clock.
+          renderTime();
+        }
+      });
+
+      // Build the analog dial once on startup so its 60 minute/second ticks
+      // and the 12, 1, 2 ... 11 numerals are present before the user opens it.
+      buildAnalogClock();
+      setClockView('digital');
+      durationMs = getDurationFromInputs();
+      try {
+        const savedTextColor = localStorage.getItem(TEXT_COLOR_STORAGE_KEY);
+        if (savedTextColor && /^#[0-9a-f]{6}$/i.test(savedTextColor)) applyTextColor(savedTextColor, false);
+      } catch (_) { /* Storage may be blocked; use the default color. */ }
+      renderTime();
+      renderLaps();
+      setRunningUI();
+
+      // PWA: cache the app shell for repeat/offline launches.
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+      }
+    })();
+  </script>
+</body>
+</html>
